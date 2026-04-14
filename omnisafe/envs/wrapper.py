@@ -176,6 +176,149 @@ class AutoReset(Wrapper):
         return obs, reward, cost, terminated, truncated, info
 
 
+class GuidanceFusion(Wrapper):
+    """Concatenate an optional guidance vector to observations (Safe RL + hints / EBRM-style state).
+
+    The inner environment may put a per-step vector in ``info[guidance_key]`` (shape
+    ``(guidance_dim,)`` for single env, or ``(num_envs, guidance_dim)`` when supported). If the key
+    is missing, zeros are used so the policy always sees a fixed-size vector.
+
+    Place this **after** :class:`ObsNormalize` so the environment observation is normalized first and
+    the guidance tail keeps its original scale (hints / residuals are not mixed into running
+    observation statistics). Cost signals from the environment are unchanged.
+
+    Args:
+        env (CMDP): Inner environment (Box observation space).
+        guidance_dim (int): Length of the guidance tail; must be ``> 0``.
+        guidance_key (str): ``info`` key for the guidance tensor.
+        device (torch.device): Torch device.
+    """
+
+    def __init__(
+        self,
+        env: CMDP,
+        guidance_dim: int,
+        guidance_key: str,
+        device: torch.device,
+    ) -> None:
+        """Initialize :class:`GuidanceFusion`."""
+        super().__init__(env=env, device=device)
+        if guidance_dim <= 0:
+            raise ValueError('guidance_dim must be positive for GuidanceFusion')
+        self._guidance_dim: int = guidance_dim
+        self._guidance_key: str = guidance_key
+        base = self._env.observation_space
+        assert isinstance(base, spaces.Box), 'GuidanceFusion requires Box observation space'
+        low = np.concatenate(
+            [
+                np.asarray(base.low, dtype=np.float32).ravel(),
+                np.full(guidance_dim, -np.inf, dtype=np.float32),
+            ],
+        )
+        high = np.concatenate(
+            [
+                np.asarray(base.high, dtype=np.float32).ravel(),
+                np.full(guidance_dim, np.inf, dtype=np.float32),
+            ],
+        )
+        self._observation_space = spaces.Box(low=low, high=high, dtype=np.float32)
+
+    def _guidance_tensor(self, info: dict[str, Any], batch: int) -> torch.Tensor:
+        raw = info.get(self._guidance_key)
+        if raw is None:
+            return torch.zeros(
+                batch,
+                self._guidance_dim,
+                device=self._device,
+                dtype=torch.float32,
+            )
+        t = torch.as_tensor(raw, dtype=torch.float32, device=self._device)
+        if t.dim() == 1:
+            t = t.unsqueeze(0)
+        if t.shape[-1] != self._guidance_dim:
+            raise ValueError(
+                f'info[{self._guidance_key!r}] last dim must be {self._guidance_dim}, got {t.shape}',
+            )
+        if t.shape[0] == 1 and batch > 1:
+            t = t.expand(batch, -1)
+        if t.shape[0] != batch:
+            raise ValueError(
+                f'info[{self._guidance_key!r}] batch dim {t.shape[0]} != observation batch {batch}',
+            )
+        return t
+
+    def _augment_obs(
+        self,
+        obs: torch.Tensor,
+        info: dict[str, Any],
+    ) -> tuple[torch.Tensor, dict[str, Any]]:
+        # Some envs (notably when vector_env_nums==1) may return a 1D observation
+        # with shape ``[obs_dim]`` instead of ``[batch, obs_dim]``.
+        # Normalize shapes here so concatenation is always valid.
+        squeeze_back = False
+        if obs.dim() == 1:
+            obs_in = obs.unsqueeze(0)
+            squeeze_back = True
+        else:
+            obs_in = obs
+
+        batch = obs_in.shape[0]
+        g = self._guidance_tensor(info, batch)
+        obs_out = torch.cat([obs_in, g], dim=-1)
+        obs = obs_out.squeeze(0) if squeeze_back else obs_out
+        if 'final_observation' in info:
+            fo = info['final_observation']
+            squeeze_final_back = False
+            if isinstance(fo, torch.Tensor) and fo.dim() == 1:
+                fo_in = fo.unsqueeze(0)
+                squeeze_final_back = True
+            else:
+                fo_in = fo
+
+            bfo = fo_in.shape[0]
+            fi = info.get('final_info')
+            if isinstance(fi, dict):
+                gf = self._guidance_tensor(fi, bfo)
+            else:
+                gf = torch.zeros(
+                    bfo,
+                    self._guidance_dim,
+                    device=self._device,
+                    dtype=torch.float32,
+                )
+            final_aug = torch.cat([fo_in, gf], dim=-1)
+            info['final_observation'] = (
+                final_aug.squeeze(0) if squeeze_final_back else final_aug
+            )
+        return obs, info
+
+    def step(
+        self,
+        action: torch.Tensor,
+    ) -> tuple[
+        torch.Tensor,
+        torch.Tensor,
+        torch.Tensor,
+        torch.Tensor,
+        torch.Tensor,
+        dict[str, Any],
+    ]:
+        """Augment observation with guidance; pass cost through unchanged."""
+        obs, reward, cost, terminated, truncated, info = super().step(action)
+        obs, info = self._augment_obs(obs, info)
+        return obs, reward, cost, terminated, truncated, info
+
+    def reset(
+        self,
+        seed: int | None = None,
+        options: dict[str, Any] | None = None,
+    ) -> tuple[torch.Tensor, dict[str, Any]]:
+        """Reset and augment the initial observation."""
+        obs, info = super().reset(seed=seed, options=options)
+        obs, info = self._augment_obs(obs, info)
+        return obs, info
+
+
 class ObsNormalize(Wrapper):
     """Normalize the observation.
 

@@ -24,7 +24,14 @@ from gymnasium.spaces import Box
 
 from omnisafe.adapter.onpolicy_adapter import OnPolicyAdapter
 from omnisafe.common.logger import Logger
-from omnisafe.envs.wrapper import ActionScale, AutoReset, ObsNormalize, TimeLimit, Unsqueeze
+from omnisafe.envs.wrapper import (
+    ActionScale,
+    AutoReset,
+    GuidanceFusion,
+    ObsNormalize,
+    TimeLimit,
+    Unsqueeze,
+)
 from omnisafe.utils.config import Config
 
 
@@ -86,6 +93,7 @@ class SauteAdapter(OnPolicyAdapter):
         obs_normalize: bool = True,
         reward_normalize: bool = False,
         cost_normalize: bool = False,
+        env_cfgs: dict[str, Any] | None = None,
     ) -> None:
         """Wrapper the environment.
 
@@ -96,6 +104,9 @@ class SauteAdapter(OnPolicyAdapter):
             obs_normalize (bool, optional): Whether to normalize the observation. Defaults to True.
             reward_normalize (bool, optional): Whether to normalize the reward. Defaults to True.
             cost_normalize (bool, optional): Whether to normalize the cost. Defaults to True.
+            env_cfgs (dict[str, Any] | None, optional): Optional env / guidance settings forwarded
+                from :class:`~omnisafe.adapter.OnlineAdapter` (e.g. ``guidance_dim``). Ignored keys
+                are safe to omit.
         """
         if self._env.need_time_limit_wrapper:
             self._env = TimeLimit(self._env, device=self._device, time_limit=1000)
@@ -103,6 +114,15 @@ class SauteAdapter(OnPolicyAdapter):
             self._env = AutoReset(self._env, device=self._device)
         if obs_normalize:
             self._env = ObsNormalize(self._env, device=self._device)
+        if env_cfgs is not None:
+            gd, gk = self._guidance_fusion_kwargs(env_cfgs)
+            if gd > 0:
+                self._env = GuidanceFusion(
+                    self._env,
+                    guidance_dim=gd,
+                    guidance_key=gk,
+                    device=self._device,
+                )
         assert reward_normalize is False, 'Reward normalization is not supported'
         assert cost_normalize is False, 'Cost normalization is not supported'
         self._env = ActionScale(self._env, device=self._device, low=-1.0, high=1.0)

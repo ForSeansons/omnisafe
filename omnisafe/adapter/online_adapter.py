@@ -25,6 +25,7 @@ from omnisafe.envs.wrapper import (
     ActionScale,
     AutoReset,
     CostNormalize,
+    GuidanceFusion,
     ObsNormalize,
     RewardNormalize,
     TimeLimit,
@@ -68,25 +69,37 @@ class OnlineAdapter:
         if hasattr(self._cfgs, 'env_cfgs') and self._cfgs.env_cfgs is not None:
             env_cfgs = self._cfgs.env_cfgs.todict()
 
-        self._env: CMDP = make(env_id, num_envs=num_envs, device=self._device, **env_cfgs)
+        # guidance_dim / guidance_key are consumed by GuidanceFusion, not the base env ctor
+        make_kwargs = {
+            k: v for k, v in env_cfgs.items() if k not in ('guidance_dim', 'guidance_key')
+        }
+        self._env: CMDP = make(env_id, num_envs=num_envs, device=self._device, **make_kwargs)
         self._wrapper(
             obs_normalize=cfgs.algo_cfgs.obs_normalize,
             reward_normalize=cfgs.algo_cfgs.reward_normalize,
             cost_normalize=cfgs.algo_cfgs.cost_normalize,
+            env_cfgs=env_cfgs,
         )
 
         self._eval_env: CMDP | None = None
         if self._env.need_evaluation:
-            self._eval_env = make(env_id, num_envs=1, device=self._device, **env_cfgs)
-            self._wrapper_eval(obs_normalize=cfgs.algo_cfgs.obs_normalize)
+            self._eval_env = make(env_id, num_envs=1, device=self._device, **make_kwargs)
+            self._wrapper_eval(obs_normalize=cfgs.algo_cfgs.obs_normalize, env_cfgs=env_cfgs)
 
         self._env.set_seed(seed)
+
+    @staticmethod
+    def _guidance_fusion_kwargs(env_cfgs: dict[str, Any]) -> tuple[int, str]:
+        dim = int(env_cfgs.get('guidance_dim', 0) or 0)
+        key = str(env_cfgs.get('guidance_key', 'guidance'))
+        return dim, key
 
     def _wrapper(
         self,
         obs_normalize: bool = True,
         reward_normalize: bool = True,
         cost_normalize: bool = True,
+        env_cfgs: dict[str, Any] | None = None,
     ) -> None:
         """Wrapper the environment.
 
@@ -131,6 +144,15 @@ class OnlineAdapter:
             self._env = AutoReset(self._env, device=self._device)
         if obs_normalize:
             self._env = ObsNormalize(self._env, device=self._device)
+        if env_cfgs is not None:
+            gd, gk = self._guidance_fusion_kwargs(env_cfgs)
+            if gd > 0:
+                self._env = GuidanceFusion(
+                    self._env,
+                    guidance_dim=gd,
+                    guidance_key=gk,
+                    device=self._device,
+                )
         if reward_normalize:
             self._env = RewardNormalize(self._env, device=self._device)
         if cost_normalize:
@@ -142,6 +164,7 @@ class OnlineAdapter:
     def _wrapper_eval(
         self,
         obs_normalize: bool = True,
+        env_cfgs: dict[str, Any] | None = None,
     ) -> None:
         """Wrapper the environment for evaluation.
 
@@ -165,6 +188,15 @@ class OnlineAdapter:
             self._eval_env = AutoReset(self._eval_env, device=self._device)
         if obs_normalize:
             self._eval_env = ObsNormalize(self._eval_env, device=self._device)
+        if env_cfgs is not None:
+            gd, gk = self._guidance_fusion_kwargs(env_cfgs)
+            if gd > 0:
+                self._eval_env = GuidanceFusion(
+                    self._eval_env,
+                    guidance_dim=gd,
+                    guidance_key=gk,
+                    device=self._device,
+                )
         self._eval_env = ActionScale(self._eval_env, low=-1.0, high=1.0, device=self._device)
         self._eval_env = Unsqueeze(self._eval_env, device=self._device)
 

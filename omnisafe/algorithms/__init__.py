@@ -49,6 +49,8 @@ from omnisafe.algorithms.on_policy import (
     PCPO,
     PDO,
     PPO,
+    PPOGuidance,
+    PPOEBM,
     RCPO,
     TRPO,
     TRPOPID,

@@ -17,6 +17,8 @@
 from omnisafe.algorithms.on_policy.base.natural_pg import NaturalPG
 from omnisafe.algorithms.on_policy.base.policy_gradient import PolicyGradient
 from omnisafe.algorithms.on_policy.base.ppo import PPO
+from omnisafe.algorithms.on_policy.base.ppo_guidance import PPOGuidance
+from omnisafe.algorithms.on_policy.base.ppo_ebm import PPOEBM
 from omnisafe.algorithms.on_policy.base.trpo import TRPO
 
 
@@ -24,5 +26,7 @@ __all__ = [
     'NaturalPG',
     'PolicyGradient',
     'PPO',
+    'PPOGuidance',
+    'PPOEBM',
     'TRPO',
 ]

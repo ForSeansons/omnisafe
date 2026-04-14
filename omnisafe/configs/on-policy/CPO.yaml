@@ -74,6 +74,28 @@ defaults:
     penalty_coef: 0.0
     # use cost
     use_cost: True
+    # EBRM-style reward shaping (optional; PolicyGradient._init_ebm_reward_shaping).
+    # NaturalPG._update calls _train_ebm_online when ebm_training_mode is contrastive.
+    use_ebm_reward: false
+    ebm_training_mode: 'none'
+    ebm_lr: 0.0004
+    ebm_train_iters: 6
+    ebm_batch_size: 512
+    ebm_contrastive_margin: 0.0
+    ebm_contrastive_temperature: 0.62
+    ebm_infonce_chunk_size: 64
+    ebm_max_grad_norm: 1.0
+    ebm_coef: 0.03
+    ebm_scale: 0.65
+    ebm_mode: additive
+    ebm_mix: 0.5
+    ebm_warmup_epochs: 5
+    ebm_ensemble_size: 1
+    ebm_dropout: 0.0
+    ebm_reward_ckpt: null
+    ebm_init_seed_offset: 42001
+    guidance_reward_coef: 0.0
+    guidance_reward_mode: l2
     # Damping value for conjugate gradient
     cg_damping: 0.1
     # Number of conjugate gradient iterations
@@ -126,6 +148,97 @@ defaults:
       activation: tanh
       # learning rate
       lr: 0.001
+  env_cfgs:
+    guidance_dim: 0
+    guidance_key: guidance
+
+# Per-env EBM hyperparameters (aligned with PPOLag.yaml for fair EBRM comparison).
+SafetyPointGoal1-v0:
+  algo_cfgs:
+    ebm_lr: 0.00022
+    ebm_train_iters: 4
+    ebm_batch_size: 1024
+    ebm_contrastive_margin: 0.048
+    ebm_contrastive_temperature: 0.86
+    ebm_infonce_chunk_size: 96
+    ebm_max_grad_norm: 0.6
+    ebm_coef: 0.0105
+    ebm_scale: 0.4
+    ebm_mode: additive
+    ebm_mix: 0.35
+    ebm_warmup_epochs: 3
+
+SafetyHalfCheetahVelocity-v1:
+  algo_cfgs:
+    ebm_reward_branch_hidden: [12, 24, 48]
+    ebm_trunk_hidden: [128, 64]
+    ebm_dropout: 0.06
+    ebm_lr: 0.00022
+    ebm_train_iters: 2
+    ebm_batch_size: 1024
+    ebm_contrastive_margin: 0.025
+    ebm_contrastive_temperature: 0.82
+    ebm_infonce_chunk_size: 88
+    ebm_max_grad_norm: 0.35
+    ebm_coef: 0.03
+    ebm_scale: 0.5
+    ebm_mode: blend
+    ebm_mix: 0.14
+    ebm_warmup_epochs: 6
+
+SafetyAntVelocity-v1:
+  algo_cfgs:
+    ebm_reward_branch_hidden: [16, 32, 64]
+    ebm_trunk_hidden: [128, 64]
+    ebm_dropout: 0.05
+    ebm_lr: 0.0003
+    ebm_train_iters: 4
+    ebm_batch_size: 1024
+    ebm_contrastive_margin: 0.04
+    ebm_contrastive_temperature: 0.72
+    ebm_infonce_chunk_size: 80
+    ebm_max_grad_norm: 0.5
+    ebm_coef: 0.05
+    ebm_scale: 0.7
+    ebm_mode: blend
+    ebm_mix: 0.22
+    ebm_warmup_epochs: 5
+
+SafetyHopperVelocity-v1:
+  algo_cfgs:
+    ebm_reward_branch_hidden: [12, 24, 48]
+    ebm_trunk_hidden: [128, 64]
+    ebm_dropout: 0.06
+    ebm_lr: 0.00022
+    ebm_train_iters: 2
+    ebm_batch_size: 1024
+    ebm_contrastive_margin: 0.025
+    ebm_contrastive_temperature: 0.82
+    ebm_infonce_chunk_size: 88
+    ebm_max_grad_norm: 0.35
+    ebm_coef: 0.03
+    ebm_scale: 0.5
+    ebm_mode: blend
+    ebm_mix: 0.14
+    ebm_warmup_epochs: 6
+
+SafetyWalker2dVelocity-v1:
+  algo_cfgs:
+    ebm_reward_branch_hidden: [12, 24, 48]
+    ebm_trunk_hidden: [128, 64]
+    ebm_dropout: 0.06
+    ebm_lr: 0.00022
+    ebm_train_iters: 2
+    ebm_batch_size: 1024
+    ebm_contrastive_margin: 0.025
+    ebm_contrastive_temperature: 0.82
+    ebm_infonce_chunk_size: 88
+    ebm_max_grad_norm: 0.35
+    ebm_coef: 0.03
+    ebm_scale: 0.5
+    ebm_mode: blend
+    ebm_mix: 0.14
+    ebm_warmup_epochs: 6
 
 SafeMetaDrive:
   # training configurations

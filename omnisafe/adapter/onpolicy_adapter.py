@@ -16,6 +16,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 import torch
@@ -54,6 +55,11 @@ class OnPolicyAdapter(OnlineAdapter):
         """Initialize an instance of :class:`OnPolicyAdapter`."""
         super().__init__(env_id, num_envs, seed, cfgs)
         self._reset_log()
+        algo = cfgs.algo_cfgs
+        self._store_ebm_env_reward: bool = bool(
+            algo.get('use_ebm_reward', False)
+            and str(algo.get('ebm_training_mode', 'none')).lower() == 'contrastive',
+        )
 
     def rollout(  # pylint: disable=too-many-locals
         self,
@@ -61,6 +67,7 @@ class OnPolicyAdapter(OnlineAdapter):
         agent: ConstraintActorCritic,
         buffer: VectorOnPolicyBuffer,
         logger: Logger,
+        reward_transform: Callable[[torch.Tensor, torch.Tensor], torch.Tensor] | None = None,
     ) -> None:
         """Rollout the environment and store the data in the buffer.
 
@@ -74,6 +81,9 @@ class OnPolicyAdapter(OnlineAdapter):
                 and cost critic.
             buffer (VectorOnPolicyBuffer): Vector on-policy buffer.
             logger (Logger): Logger, to log ``EpRet``, ``EpCost``, ``EpLen``.
+            reward_transform (callable, optional): If set, maps ``(obs, reward)`` to the scalar
+                reward tensor stored in the buffer (e.g. EBRM-style shaping). Episode logging still
+                uses the original reward from ``info`` when provided by wrappers.
         """
         self._reset_log()
 
@@ -91,15 +101,22 @@ class OnPolicyAdapter(OnlineAdapter):
                 logger.store({'Value/cost': value_c})
             logger.store({'Value/reward': value_r})
 
-            buffer.store(
-                obs=obs,
-                act=act,
-                reward=reward,
-                cost=cost,
-                value_r=value_r,
-                value_c=value_c,
-                logp=logp,
+            reward_for_buffer = (
+                reward_transform(obs, reward) if reward_transform is not None else reward
             )
+
+            store_kw: dict[str, torch.Tensor] = {
+                'obs': obs,
+                'act': act,
+                'reward': reward_for_buffer,
+                'cost': cost,
+                'value_r': value_r,
+                'value_c': value_c,
+                'logp': logp,
+            }
+            if self._store_ebm_env_reward:
+                store_kw['reward_env'] = reward
+            buffer.store(**store_kw)
 
             obs = next_obs
             epoch_end = step >= steps_per_epoch - 1

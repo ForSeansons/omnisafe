@@ -195,6 +195,9 @@ class NaturalPG(PolicyGradient):
             accepted.
         """
         data = self._buf.get()
+        # Same as :meth:`PolicyGradient._update`: contrastive EBRM trains the energy head here.
+        if 'reward_env' in data:
+            self._train_ebm_online(data['obs'], data['reward_env'])
         obs, act, logp, target_value_r, target_value_c, adv_r, adv_c = (
             data['obs'],
             data['act'],

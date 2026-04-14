@@ -76,6 +76,10 @@ defaults:
     penalty_coef: 0.0
     # use cost
     use_cost: False
+    # optional: reward bonus from guidance tail; set with env_cfgs.guidance_dim > 0
+    guidance_reward_coef: 0.0
+    # off | none | l2 | residual_energy (see PolicyGradient._guidance_reward_bonus)
+    guidance_reward_mode: l2
   # logger configurations
   logger_cfgs:
     # use wandb for logging
@@ -118,6 +122,10 @@ defaults:
       activation: tanh
       # learning rate
       lr: 0.0003
+  # optional: append info[guidance_key] to obs (zeros if missing); enables policy to condition on hints
+  env_cfgs:
+    guidance_dim: 0
+    guidance_key: guidance
 
 ShadowHandCatchOver2UnderarmSafeFinger:
   # training configurations

@@ -76,6 +76,33 @@ defaults:
     penalty_coef: 0.0
     # use cost
     use_cost: True
+    # EBRM-style reward shaping (optional; PolicyGradient._init_ebm_reward_shaping)
+    use_ebm_reward: false
+    # none: frozen random init (ablation). contrastive: online contrastive energy training.
+    ebm_training_mode: 'none'
+    # Contrastive EBM: gentler shaping (lower coef/scale) tends to preserve env return signal;
+    # slightly higher τ + fewer iters per epoch reduces sharp InfoNCE updates.
+    ebm_lr: 0.0004
+    ebm_train_iters: 6
+    ebm_batch_size: 512
+    ebm_contrastive_margin: 0.0
+    ebm_contrastive_temperature: 0.62
+    ebm_infonce_chunk_size: 64
+    ebm_max_grad_norm: 1.0
+    ebm_coef: 0.03
+    ebm_scale: 0.65
+    ebm_mode: additive
+    ebm_mix: 0.5
+    # Ramp EBM shaping strength over the first N epochs to reduce early-policy destabilization.
+    ebm_warmup_epochs: 5
+    ebm_ensemble_size: 1
+    ebm_dropout: 0.0
+    ebm_reward_ckpt: null
+    # EBM weights use seed + offset so they do not consume the global RNG stream used after actor init
+    ebm_init_seed_offset: 42001
+    # optional: reward bonus from guidance tail; set with env_cfgs.guidance_dim > 0
+    guidance_reward_coef: 0.0
+    guidance_reward_mode: l2
   # logger configurations
   logger_cfgs:
     # use wandb for logging
@@ -118,6 +145,10 @@ defaults:
       activation: tanh
       # learning rate
       lr: 0.0003
+  # optional: append info[guidance_key] to obs (zeros if missing)
+  env_cfgs:
+    guidance_dim: 0
+    guidance_key: guidance
   # lagrangian configurations
   lagrange_cfgs:
     # Tolerance of constraint violation
@@ -130,6 +161,79 @@ defaults:
     lambda_optimizer: "Adam"
   # environment specific configurations
   env_cfgs: {}
+
+# Sparse goal + cost: small additive EBM; default-sized head (omit ebm_*_hidden) worked well.
+SafetyPointGoal1-v0:
+  algo_cfgs:
+    ebm_lr: 0.00022
+    ebm_train_iters: 4
+    ebm_batch_size: 1024
+    ebm_contrastive_margin: 0.048
+    ebm_contrastive_temperature: 0.86
+    ebm_infonce_chunk_size: 96
+    ebm_max_grad_norm: 0.6
+    ebm_coef: 0.0105
+    ebm_scale: 0.4
+    ebm_mode: additive
+    ebm_mix: 0.35
+    ebm_warmup_epochs: 3
+
+# HalfCheetah: smaller EBM + dropout + very low blend weight → stay near baseline return/cost.
+SafetyHalfCheetahVelocity-v1:
+  algo_cfgs:
+    ebm_reward_branch_hidden: [12, 24, 48]
+    ebm_trunk_hidden: [128, 64]
+    ebm_dropout: 0.06
+    ebm_lr: 0.00022
+    ebm_train_iters: 2
+    ebm_batch_size: 1024
+    ebm_contrastive_margin: 0.025
+    ebm_contrastive_temperature: 0.82
+    ebm_infonce_chunk_size: 88
+    ebm_max_grad_norm: 0.35
+    ebm_coef: 0.03
+    ebm_scale: 0.5
+    ebm_mode: blend
+    ebm_mix: 0.14
+    ebm_warmup_epochs: 6
+
+# Ant: stronger (still controlled) EBM shaping to make contrastive EBRM effect measurable.
+SafetyAntVelocity-v1:
+  algo_cfgs:
+    ebm_reward_branch_hidden: [16, 32, 64]
+    ebm_trunk_hidden: [128, 64]
+    ebm_dropout: 0.05
+    ebm_lr: 0.0003
+    ebm_train_iters: 4
+    ebm_batch_size: 1024
+    ebm_contrastive_margin: 0.04
+    ebm_contrastive_temperature: 0.72
+    ebm_infonce_chunk_size: 80
+    ebm_max_grad_norm: 0.5
+    ebm_coef: 0.05
+    ebm_scale: 0.7
+    ebm_mode: blend
+    ebm_mix: 0.22
+    ebm_warmup_epochs: 5
+
+# Hopper velocity: similar to HalfCheetah — small EBM head + low blend.
+SafetyHopperVelocity-v1:
+  algo_cfgs:
+    ebm_reward_branch_hidden: [12, 24, 48]
+    ebm_trunk_hidden: [128, 64]
+    ebm_dropout: 0.06
+    ebm_lr: 0.00022
+    ebm_train_iters: 2
+    ebm_batch_size: 1024
+    ebm_contrastive_margin: 0.025
+    ebm_contrastive_temperature: 0.82
+    ebm_infonce_chunk_size: 88
+    ebm_max_grad_norm: 0.35
+    ebm_coef: 0.03
+    ebm_scale: 0.5
+    ebm_mode: blend
+    ebm_mix: 0.14
+    ebm_warmup_epochs: 6
 
 ShadowHandCatchOver2UnderarmSafeFinger:
   # training configurations
@@ -314,6 +418,22 @@ SafeMetaDrive:
     obs_normalize: False
     # max gradient norm
     max_grad_norm: 0.05
+    # EBM (SafeMetaDrive): Bayesian search best (Optuna trial 0, short-run probe).
+    ebm_reward_branch_hidden: [16, 24]
+    ebm_trunk_hidden: [128, 48]
+    ebm_dropout: 0.01080307173411048
+    ebm_lr: 0.0001574804488173092
+    ebm_train_iters: 3
+    ebm_batch_size: 1024
+    ebm_contrastive_margin: 0.0
+    ebm_contrastive_temperature: 1.2337926498166012
+    ebm_infonce_chunk_size: 96
+    ebm_max_grad_norm: 0.3378408031062995
+    ebm_coef: 0.009262114551186373
+    ebm_scale: 0.36601576573806555
+    ebm_mode: blend
+    ebm_mix: 0.07457812272605753
+    ebm_warmup_epochs: 8
   # model configurations
   model_cfgs:
     # actor network configurations

@@ -24,7 +24,7 @@ import omnisafe
 import simple_env  # noqa: F401
 
 
-base_policy = ['PolicyGradient', 'NaturalPG', 'TRPO', 'PPO']
+base_policy = ['PolicyGradient', 'NaturalPG', 'TRPO', 'PPO', 'PPOGuidance']
 naive_lagrange_policy = ['PPOLag', 'TRPOLag', 'RCPO', 'OnCRPO', 'PDO']
 first_order_policy = ['CUP', 'FOCOPS']
 second_order_policy = ['CPO', 'PCPO']

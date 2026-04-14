@@ -20,6 +20,7 @@ import torch
 
 from omnisafe.algorithms import registry
 from omnisafe.algorithms.on_policy.base.policy_gradient import PolicyGradient
+from omnisafe.algorithms.on_policy.base.ppo_policy_loss import ppo_clipped_actor_loss
 
 
 @registry.register
@@ -63,25 +64,13 @@ class PPO(PolicyGradient):
         Returns:
             The loss of pi/actor.
         """
-        distribution = self._actor_critic.actor(obs)
-        logp_ = self._actor_critic.actor.log_prob(act)
-        std = self._actor_critic.actor.std
-        ratio = torch.exp(logp_ - logp)
-        ratio_cliped = torch.clamp(
-            ratio,
-            1 - self._cfgs.algo_cfgs.clip,
-            1 + self._cfgs.algo_cfgs.clip,
+        return ppo_clipped_actor_loss(
+            self._actor_critic.actor,
+            obs,
+            act,
+            logp,
+            adv,
+            self._cfgs.algo_cfgs.clip,
+            self._cfgs.algo_cfgs.entropy_coef,
+            self._logger,
         )
-        loss = -torch.min(ratio * adv, ratio_cliped * adv).mean()
-        loss -= self._cfgs.algo_cfgs.entropy_coef * distribution.entropy().mean()
-        # useful extra info
-        entropy = distribution.entropy().mean().item()
-        self._logger.store(
-            {
-                'Train/Entropy': entropy,
-                'Train/PolicyRatio': ratio,
-                'Train/PolicyStd': std,
-                'Loss/Loss_pi': loss.mean().item(),
-            },
-        )
-        return loss
